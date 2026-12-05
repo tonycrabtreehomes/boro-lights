@@ -252,7 +252,7 @@ body{padding-bottom:90px}
 <div class="list" id="list"></div>
 </section>
 <section id="viewTop" hidden>
-  <div class="tophead"><h2>Top rated displays</h2><p id="topNote">Rated by people out driving the route. Tap the stars on any house to add your vote.</p></div>
+  <div class="tophead"><h2>Top rated displays</h2><p id="topNote">Ranked by five-star ratings from people out driving the route. Tap the stars on any house you visit.</p></div>
   <ol class="toplist" id="toplist"></ol>
 </section>
 
@@ -617,26 +617,26 @@ let mine={}, serverTotals={}, voter="";
 try{mine=JSON.parse(localStorage.getItem("boro-rate")||"{}")}catch(e){}
 try{voter=localStorage.getItem("boro-voter")||"";if(!voter){voter="v"+Math.random().toString(36).slice(2)+Date.now().toString(36);localStorage.setItem("boro-voter",voter)}}catch(e){voter="v"+Math.random().toString(36).slice(2)}
 function totals(){return serverTotals}
-function avgText(k){const t=serverTotals[k];return t&&t.n?`${(t.sum/t.n).toFixed(1)} · ${t.n} rating${t.n>1?"s":""}`:"Be the first to rate"}
+const fives=k=>(serverTotals[k]&&+serverTotals[k].five)||0;
+function avgText(k){const f=fives(k);return f?`⭐ ${f} five-star rating${f>1?"s":""}`:"Tap a star to rate"}
 function post(body){return fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(body)}).then(r=>r.json())}
 function rate(k,v){
   const old=mine[k]; const nv=old===v?0:v;
-  const t=serverTotals[k]=serverTotals[k]||{sum:0,n:0};
-  if(old){t.sum-=old;t.n--} if(nv){t.sum+=nv;t.n++} if(!t.n)delete serverTotals[k];
+  const t=serverTotals[k]=serverTotals[k]||{five:0};t.five=+t.five||0;
+  if(old===5)t.five--; if(nv===5)t.five++; if(t.five<=0)delete serverTotals[k];
   if(nv) mine[k]=nv; else delete mine[k];
   try{localStorage.setItem("boro-rate",JSON.stringify(mine))}catch(e){}
   post({action:"rate",voter,house:k,stars:nv}).catch(()=>{});
   render();renderTop();
 }
 function renderTop(){
-  const t=totals(), C=3, M=3.5;
-  const rows=H.filter(h=>t[h.key]&&t[h.key].n).map(h=>({h,avg:t[h.key].sum/t[h.key].n,n:t[h.key].n,score:(C*M+t[h.key].sum)/(C+t[h.key].n)})).sort((a,b)=>b.score-a.score);
+  const rows=H.map(h=>({h,f:fives(h.key)})).filter(r=>r.f>0).sort((a,b)=>b.f-a.f);
   const ol=$("#toplist");
-  if(!rows.length){ol.innerHTML=`<li class="empty">No ratings yet. Open <b>Map &amp; list</b> and tap the stars on a house you've visited.</li>`;return}
+  if(!rows.length){ol.innerHTML=`<li class="empty">No five-star ratings yet. Open <b>Map &amp; list</b> and tap the stars on a house you loved.</li>`;return}
   ol.innerHTML=rows.slice(0,25).map((r,i)=>`<li class="toprow${i<3?" podium":""}">
     <span class="rank">${i+1}</span>
     <div class="topmain">${r.h.name?`<div class="dname">${esc(r.h.name)}</div>`:""}<div class="addr">${esc(r.h.addr)}</div><div class="city">${esc(r.h.city)} · ${typeName[r.h.type]}${r.h.start?" · "+startText(r.h):""}</div></div>
-    <div class="topscore"><span class="bigstars" aria-hidden="true">${"★".repeat(Math.round(r.avg))}<span class="off">${"★".repeat(5-Math.round(r.avg))}</span></span><span>${r.avg.toFixed(1)} · ${r.n} rating${r.n>1?"s":""}</span></div>
+    <div class="topscore"><span class="bigstars" aria-hidden="true">★★★★★</span><span>${r.f} five-star rating${r.f>1?"s":""}</span></div>
     <div class="go"><a class="btn primary" href="${gmap(r.h)}" target="_blank" rel="noopener">Go</a><button class="btn" data-show="${r.h.id}">On map</button></div></li>`).join("");
   ol.querySelectorAll("[data-show]").forEach(b=>b.onclick=()=>{showTab("map");filter="all";zone=null;chips();drawMap();render();select(+b.dataset.show,true)});
 }
@@ -708,7 +708,7 @@ else setHouses(FALLBACK);
 /* a shared trip link: ?trip=key1,key2 */
 (()=>{const q=new URLSearchParams(location.search).get("trip");if(!q)return;
   trip=new Set(q.split(",").map(decodeURIComponent).filter(Boolean));saveTrip();zone="trip";})();
-fetch(API).then(r=>r.json()).then(j=>{
+fetch(API+(voter?"?v="+encodeURIComponent(voter):"")).then(r=>r.json()).then(j=>{
   if(!j.ok||!j.houses||!j.houses.length) return;
   try{localStorage.setItem("boro-cache",JSON.stringify({houses:j.houses,totals:j.totals,events:j.events,updated:j.updated}))}catch(e){}
   serverTotals=j.totals||{};
